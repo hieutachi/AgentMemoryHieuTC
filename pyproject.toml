@@ -12,6 +12,12 @@ license = {text = "MIT"}
 authors = [
     {name = "HieuTC"}
 ]
+keywords = ["agent-memory", "robotics", "uav", "mcp", "px4", "ros2", "research", "local-first"]
+classifiers = [
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+]
 dependencies = [
     "typer>=0.9.0",
     "rich>=13.0.0",
@@ -30,6 +36,11 @@ all = [
     "chromadb",
     "pyvis",
 ]
+
+[project.urls]
+Homepage = "https://github.com/hieutachi/AgentMemoryHieuTC"
+Repository = "https://github.com/hieutachi/AgentMemoryHieuTC"
+Issues = "https://github.com/hieutachi/AgentMemoryHieuTC/issues"
 
 [project.scripts]
 agentmemory = "agent_memory_hieutc.cli:app"

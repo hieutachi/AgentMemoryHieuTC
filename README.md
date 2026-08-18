@@ -1,6 +1,12 @@
 # AgentMemoryHieuTC v2.1
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
+[![GitHub](https://img.shields.io/badge/github-hieutachi%2FAgentMemoryHieuTC-181717?logo=github)](https://github.com/hieutachi/AgentMemoryHieuTC)
+
 Local research memory agent for AI/ML/RL/MARL **and Robotics/UAV** codebases — **compact context**, **phase tracking**, **metric LOCK**, **decision log**, and **experiment run registry** for long research projects.
+
+**Source:** [github.com/hieutachi/AgentMemoryHieuTC](https://github.com/hieutachi/AgentMemoryHieuTC) — MIT, public, local-first.
 
 ## Installation
 
@@ -168,4 +174,4 @@ agentmemory hooks install    # auto-update on commit
 
 ## License
 
-MIT
+MIT — see [LICENSE](LICENSE).
