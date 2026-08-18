@@ -1,6 +1,10 @@
 # AgentMemory runtime (per-repo index — do not commit)
 .agent_memory_hieutc/
 
+# Claude Code local-only (do not commit)
+CLAUDE.local.md
+.claude/settings.local.json
+
 # Embeddings cache
 **/embeddings/
 
