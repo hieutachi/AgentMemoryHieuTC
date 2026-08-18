@@ -68,6 +68,7 @@ def _generate_compact_pack(cfg: MemoryConfig, store: SQLiteStore,
                            repo_id: int) -> list[str]:
     from ..research.phase_tracker import ensure_default_phases, generate_phase_status
     from ..research.experiment_matrix import export_matrix_markdown
+    from ..memory.run_registry import generate_run_ledger
 
     ensure_default_phases(store, repo_id)
     generated: list[str] = []
@@ -85,6 +86,7 @@ def _generate_compact_pack(cfg: MemoryConfig, store: SQLiteStore,
     matrix = export_matrix_markdown(cfg.context_dir, store, repo_id, cfg.repo_name)
     if matrix:
         generated.append(matrix)
+    generated.append(generate_run_ledger(cfg.context_dir, store, repo_id, cfg.repo_name))
     return generated
 
 
@@ -154,6 +156,11 @@ def _build_compact_context(cfg: MemoryConfig, store: SQLiteStore,
     if runs:
         lines.append(f"\n## Runs synced: {len(runs)} (wandb/mlflow)")
 
+    exp_runs = _recent_run_lines(store, repo_id, cfg.context_max_runs)
+    if exp_runs:
+        lines.extend(["", "## Recent runs (full: RUN_LEDGER.md)"])
+        lines.extend(exp_runs)
+
     lines.extend([
         "",
         "## Skip",
@@ -163,6 +170,28 @@ def _build_compact_context(cfg: MemoryConfig, store: SQLiteStore,
         "`agentmemory ask` | `agentmemory diff` | `agentmemory lock verify`",
     ])
     return "\n".join(lines)
+
+
+def _recent_run_lines(store: SQLiteStore, repo_id: int, limit: int) -> list[str]:
+    """Compact one-liners for the most recent experiment runs."""
+    from ..memory.run_registry import query_runs
+
+    try:
+        runs = query_runs(store, repo_id, limit=limit)
+    except Exception:
+        return []
+    lines: list[str] = []
+    for r in runs:
+        metric_str = ",".join(
+            f"{k}={v}" for k, v in list(r["metrics"].items())[:2]
+        ) or "-"
+        lines.append(
+            f"- #{r['run_id']} {r['test_type']} {r['git_branch'] or '-'}"
+            f"@{(r['git_commit'] or '')[:8] or '-'} "
+            f"p:{r['param_hash'] or '-'} {metric_str} "
+            f"[{r['verdict'] or '?'}]"
+        )
+    return lines
 
 
 def _compact_next_prompt(cfg: MemoryConfig, token_est: int) -> str:
@@ -179,13 +208,18 @@ Use `agentmemory note` to log decisions. Use `agentmemory lock verify` before ci
 def _minimal_brief(cfg: MemoryConfig, store: SQLiteStore,
                    repo_id: int, token_est: int) -> str:
     stats = store.get_stats(repo_id)
-    return (
+    brief = (
         f"# {cfg.repo_name}\n\n"
         f"Primary context: `CONTEXT_COMPACT.md` (~{token_est} tokens)\n"
         f"Indexed: {stats.get('files', 0)} files, "
-        f"{stats.get('experiments', 0)} experiments\n"
+        f"{stats.get('experiments', 0)} experiments, "
+        f"{stats.get('runs', 0)} runs\n"
         f"Mode: compact\n"
     )
+    run_lines = _recent_run_lines(store, repo_id, cfg.context_max_runs)
+    if run_lines:
+        brief += "\n## Recent runs (full: RUN_LEDGER.md)\n" + "\n".join(run_lines) + "\n"
+    return brief
 
 
 # ---- Full mode: detailed markdown set ----

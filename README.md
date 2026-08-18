@@ -1,6 +1,6 @@
-# AgentMemoryHieuTC v2.0
+# AgentMemoryHieuTC v2.1
 
-Local research memory agent for AI/ML/RL/MARL codebases — **compact context**, **phase tracking**, **metric LOCK**, and **decision log** for long research projects.
+Local research memory agent for AI/ML/RL/MARL **and Robotics/UAV** codebases — **compact context**, **phase tracking**, **metric LOCK**, **decision log**, and **experiment run registry** for long research projects.
 
 ## Installation
 
@@ -65,6 +65,46 @@ agentmemory note "Tried entropy coef 0.01 — coverage dropped" --outcome fail
 agentmemory note "Best config: lr=3e-4, clip=0.2" --outcome success
 ```
 
+## v2.1: Robotics/UAV extension (tiếng Việt)
+
+Mở rộng cho nghiên cứu robotics/UAV dài hạn — lưu **run thí nghiệm** gắn với nhánh git, bộ tham số (có hash), loại kiểm thử và kết quả. Phân tích chi tiết: `docs/ROBOTICS_UAV_ANALYSIS.md`.
+
+### Run registry — sổ cái thí nghiệm
+
+```bash
+# Ghi một run (branch/commit git được bắt tự động)
+agentmemory run record -t SITL --params-file config/px4_tune.params \
+    -m "rmse=0.12,settling_time=2.4" -a logs/flight_003.ulg --verdict success
+
+# Ghi run với tham số trực tiếp
+agentmemory run record -t FIELD --params "MC_PITCHRATE_P=0.15,wind_mps=4.2" \
+    -m "rmse=0.31" --verdict fail --notes "GPS yếu, gió giật"
+
+# Truy vấn
+agentmemory run list --branch feature/mpc --test-type SITL
+agentmemory run list --param-hash a1b2c3d4e5f6a7b8   # các run cùng bộ tham số
+agentmemory run compare 3 7                          # diff tham số + delta metric
+agentmemory run best --metric rmse --min             # best run (rmse thấp nhất)
+```
+
+- **Loại kiểm thử**: `UNIT` / `SIM` / `SITL` / `HITL` / `FIELD` (bắt buộc, có validate).
+- **Param hash**: hai run cùng bộ tham số có cùng hash — so sánh được giữa các nhánh.
+- **Long-term**: bảng `runs` không bị xóa khi rescan; lịch sử sống lâu hơn code.
+
+### Parser UAV
+
+- `*.params` (PX4/QGroundControl), `*.param`/`*.parm` (ArduPilot) — trích bộ tham số FC.
+- ROS 2 param YAML (`ros__parameters`) và launch file (`*.launch.py`).
+- Flight log: ULog (`.ulg`), rosbag2 (`.db3`/`.mcap` + `metadata.yaml`), `.tlog` — chỉ đọc metadata nhẹ, `pyulog` là optional.
+- Scanner tự phân loại các file trên (`uav_param_file`, `ros_launch_file`, `flight_log`) và gắn tag domain robotics (PX4, ROS2, control, SLAM, swarm...) qua `robotics_taxonomy`.
+
+### Context cho agent
+
+Mỗi `run record` tái sinh:
+
+- `RUN_LEDGER.md` — bảng run: branch | commit | test type | param hash | metric | verdict.
+- Mục **Recent runs** trong `CONTEXT_COMPACT.md` / `AGENT_BRIEF.md` — agent phiên sau đọc ~500 token là biết run mới nhất và best run, không cần đọc lại repo.
+
 ## v2.0: Integrations
 
 ```bash
@@ -88,13 +128,15 @@ agentmemory embed search "reward shaping function"
 | `PHASE_STATUS.md` | Current phase + rules |
 | `EXPERIMENT_MATRIX.md` | Algo × env × seeds table |
 | `DECISION_LOG.md` | What was tried (via `note`) |
+| `RUN_LEDGER.md` | Experiment runs: branch, commit, test type, params, verdict |
 
 ## Config (`.agent_memory_hieutc/config.yaml`)
 
 ```yaml
-version: "2.0.0"
+version: "2.1.0"
 context_mode: compact
 context_max_files: 12
+context_max_runs: 5
 context_importance_min: 5.0
 wandb_sync_enabled: true
 mlflow_sync_enabled: true

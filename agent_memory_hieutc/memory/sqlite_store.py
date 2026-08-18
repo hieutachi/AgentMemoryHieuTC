@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .schema import SCHEMA_SQL, SCHEMA_V2_SQL
+from .schema import SCHEMA_SQL, SCHEMA_V2_SQL, SCHEMA_V21_SQL
 
 
 class SQLiteStore:
@@ -41,6 +41,7 @@ class SQLiteStore:
         assert self.conn
         self.conn.executescript(SCHEMA_SQL)
         self.conn.executescript(SCHEMA_V2_SQL)
+        self.conn.executescript(SCHEMA_V21_SQL)
         self.conn.commit()
 
     # ---- Repository ----
@@ -519,13 +520,66 @@ class SQLiteStore:
         self.conn.execute("DELETE FROM run_artifacts WHERE repo_id=?", (repo_id,))
         self.conn.commit()
 
+    # ---- Experiment runs (v2.1 Robotics/UAV) ----
+
+    def insert_run(
+        self, repo_id: int, name: str = "", git_branch: str = "",
+        git_commit: str = "", test_type: str = "SIM",
+        param_json: dict | None = None, param_hash: str = "",
+        metrics_json: dict | None = None, artifacts_json: list | None = None,
+        status: str = "completed", verdict: str = "", notes: str = "",
+        phase: str = "", decision_id: int | None = None,
+    ) -> int:
+        assert self.conn
+        now = datetime.utcnow().isoformat()
+        cur = self.conn.execute(
+            """INSERT INTO runs (repo_id, name, git_branch, git_commit,
+               test_type, param_json, param_hash, metrics_json, artifacts_json,
+               status, verdict, notes, phase, decision_id, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (repo_id, name, git_branch, git_commit, test_type,
+             json.dumps(param_json or {}), param_hash,
+             json.dumps(metrics_json or {}), json.dumps(artifacts_json or []),
+             status, verdict, notes, phase, decision_id, now),
+        )
+        self.conn.commit()
+        return cur.lastrowid  # type: ignore
+
+    def get_run(self, run_id: int) -> dict | None:
+        assert self.conn
+        cur = self.conn.execute("SELECT * FROM runs WHERE run_id=?", (run_id,))
+        row = cur.fetchone()
+        return dict(row) if row else None
+
+    def get_runs(
+        self, repo_id: int, branch: str | None = None,
+        test_type: str | None = None, param_hash: str | None = None,
+        limit: int = 50,
+    ) -> list[dict]:
+        assert self.conn
+        query = "SELECT * FROM runs WHERE repo_id=?"
+        args: list = [repo_id]
+        if branch:
+            query += " AND git_branch=?"
+            args.append(branch)
+        if test_type:
+            query += " AND test_type=?"
+            args.append(test_type)
+        if param_hash:
+            query += " AND param_hash=?"
+            args.append(param_hash)
+        query += " ORDER BY run_id DESC LIMIT ?"
+        args.append(limit)
+        cur = self.conn.execute(query, args)
+        return [dict(r) for r in cur.fetchall()]
+
     # ---- Stats ----
 
     def get_stats(self, repo_id: int) -> dict[str, int]:
         assert self.conn
         stats: dict[str, int] = {}
         for table in ["files", "experiments", "paper_sections", "figures", "memory_items",
-                       "locks", "phases", "decisions", "run_artifacts"]:
+                       "locks", "phases", "decisions", "run_artifacts", "runs"]:
             cur = self.conn.execute(
                 f"SELECT COUNT(*) as cnt FROM {table} WHERE repo_id=?",
                 (repo_id,),

@@ -170,3 +170,31 @@ CREATE INDEX IF NOT EXISTS idx_phases_repo ON phases(repo_id);
 CREATE INDEX IF NOT EXISTS idx_decisions_repo ON decisions(repo_id);
 CREATE INDEX IF NOT EXISTS idx_run_artifacts_repo ON run_artifacts(repo_id);
 """
+
+# v2.1: Robotics/UAV extension — long-term experiment run registry.
+# Runs are NEVER cleared on rescan (long-term memory across branches).
+SCHEMA_V21_SQL = """
+CREATE TABLE IF NOT EXISTS runs (
+    run_id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    repo_id        INTEGER NOT NULL REFERENCES repositories(repo_id),
+    name           TEXT DEFAULT '',
+    git_branch     TEXT DEFAULT '',
+    git_commit     TEXT DEFAULT '',
+    test_type      TEXT DEFAULT 'SIM',
+    param_json     TEXT DEFAULT '{}',
+    param_hash     TEXT DEFAULT '',
+    metrics_json   TEXT DEFAULT '{}',
+    artifacts_json TEXT DEFAULT '[]',
+    status         TEXT DEFAULT 'completed',
+    verdict        TEXT DEFAULT '',
+    notes          TEXT DEFAULT '',
+    phase          TEXT DEFAULT '',
+    decision_id    INTEGER DEFAULT NULL,
+    created_at     TEXT DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_runs_repo ON runs(repo_id);
+CREATE INDEX IF NOT EXISTS idx_runs_branch ON runs(git_branch);
+CREATE INDEX IF NOT EXISTS idx_runs_param_hash ON runs(param_hash);
+CREATE INDEX IF NOT EXISTS idx_runs_test_type ON runs(test_type);
+"""

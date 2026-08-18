@@ -1,3 +1,3 @@
-"""AgentMemoryHieuTC — Local research memory agent for AI/ML/RL/MARL codebases."""
+"""AgentMemoryHieuTC — Local research memory agent for AI/ML/RL/MARL and Robotics/UAV codebases."""
 
-__version__ = "2.0.0"
+__version__ = "2.1.0"

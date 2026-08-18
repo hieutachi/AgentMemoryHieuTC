@@ -28,7 +28,7 @@ DEFAULT_IGNORE_PATTERNS: list[str] = [
 ]
 
 DEFAULT_CONFIG: dict[str, Any] = {
-    "version": "2.0.0",
+    "version": "2.1.0",
     "repo_name": "",
     "scan_paths": ["."],
     "ignore_patterns": DEFAULT_IGNORE_PATTERNS,
@@ -51,6 +51,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "context_summary_max_chars": 48,
     "context_importance_min": 5.0,
     "context_max_decisions": 5,
+    "context_max_runs": 5,
 }
 
 
@@ -144,6 +145,10 @@ class MemoryConfig:
     @property
     def context_importance_min(self) -> float:
         return float(self.data.get("context_importance_min", 5.0))
+
+    @property
+    def context_max_runs(self) -> int:
+        return int(self.data.get("context_max_runs", 5))
 
     def effective_ignore_patterns(self) -> list[str]:
         patterns = list(self.ignore_patterns)

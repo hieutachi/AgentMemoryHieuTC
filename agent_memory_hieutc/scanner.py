@@ -13,10 +13,13 @@ from .config import MemoryConfig
 from .git_utils import get_repo_info, is_git_repo
 from .memory.sqlite_store import SQLiteStore
 from .parsers.config_parser import parse_config_file
+from .parsers.flight_log_parser import extract_log_metadata, summarize_flight_log
 from .parsers.markdown_parser import parse_markdown
 from .parsers.python_parser import PyFileInfo, parse_python_file
 from .parsers.result_parser import parse_result_file
+from .parsers.uav_config_parser import parse_uav_config_file, summarize_uav_config
 from .research.ml_taxonomy import classify_file_content, detect_research_domain
+from .research.robotics_taxonomy import detect_robotics_domain
 from .utils.hashing import file_hash
 from .utils.paths import safe_relative, should_ignore
 
@@ -31,6 +34,9 @@ CLASSIFICATION_RULES: list[tuple[str, list[str]]] = [
         "plot*.py", "figure*.py", "generate*figure*.py", "make*figure*.py",
         "viz*.py", "visualize*.py", "draw*.py",
     ]),
+    ("uav_param_file", ["*.params", "*.param", "*.parm"]),
+    ("ros_launch_file", ["*.launch.py", "*.launch", "*.launch.xml"]),
+    ("flight_log", ["*.ulg", "*.ulog", "*.tlog", "*.mcap", "*.db3"]),
     ("config_file", [
         "config*.yaml", "config*.yml", "config*.json",
         "*.cfg", "hydra*.yaml", "settings*.yaml",
@@ -97,6 +103,9 @@ def compute_importance(file_type: str, rel_path: str, summary: str = "") -> floa
         "evaluation_script": 8.0,
         "figure_generation_script": 7.5,
         "config_file": 7.0,
+        "uav_param_file": 7.5,
+        "ros_launch_file": 7.0,
+        "flight_log": 6.0,
         "paper_latex": 8.0,
         "paper_markdown": 8.0,
         "paper_draft": 7.5,
@@ -201,7 +210,41 @@ def scan_repository(cfg: MemoryConfig, store: SQLiteStore,
         summary = ""
 
         # Parse based on type
-        if rel_path.endswith(".py"):
+        if ftype in ("uav_param_file", "ros_launch_file"):
+            try:
+                parsed = parse_uav_config_file(fpath)
+                summary = summarize_uav_config(parsed) or "UAV config file"
+                store.upsert_file(
+                    repo_id=repo_id, path=rel_path, file_type=ftype,
+                    hash_val=hash_val, size=size, importance=importance,
+                    summary=summary,
+                )
+                stats["parsed"] += 1
+            except Exception:
+                store.upsert_file(
+                    repo_id=repo_id, path=rel_path, file_type=ftype,
+                    hash_val=hash_val, size=size, importance=importance,
+                    summary="",
+                )
+
+        elif ftype == "flight_log":
+            try:
+                meta = extract_log_metadata(fpath)
+                summary = summarize_flight_log(meta)
+                store.upsert_file(
+                    repo_id=repo_id, path=rel_path, file_type=ftype,
+                    hash_val=hash_val, size=size, importance=importance,
+                    summary=summary,
+                )
+                stats["parsed"] += 1
+            except Exception:
+                store.upsert_file(
+                    repo_id=repo_id, path=rel_path, file_type=ftype,
+                    hash_val=hash_val, size=size, importance=importance,
+                    summary="Flight log",
+                )
+
+        elif rel_path.endswith(".py"):
             try:
                 py_info = parse_python_file(fpath)
                 summary = py_info.summary
@@ -211,6 +254,14 @@ def scan_repository(cfg: MemoryConfig, store: SQLiteStore,
                 if py_info.research_keywords:
                     kw_count = len(py_info.research_keywords)
                     importance = min(importance + kw_count * 0.3, 10.0)
+
+                # Boost + tag robotics/UAV files (PX4, ROS2, control, ...)
+                robo_matches = _detect_robotics(fpath)
+                if robo_matches:
+                    boost = sum(m.confidence for m in robo_matches)
+                    importance = min(importance + boost * 0.5, 10.0)
+                    tags = ",".join(m.category for m in robo_matches[:3])
+                    summary = f"{summary} [uav:{tags}]".strip()
 
                 # Store file
                 file_id = store.upsert_file(
@@ -342,6 +393,15 @@ def scan_repository(cfg: MemoryConfig, store: SQLiteStore,
     log(f"Scan complete: {stats['parsed']} files parsed in {elapsed:.1f}s")
 
     return stats
+
+
+def _detect_robotics(fpath: Path, max_chars: int = 20000):
+    """Run robotics taxonomy detection on the head of a text file."""
+    try:
+        text = fpath.read_text(encoding="utf-8", errors="replace")[:max_chars]
+    except (OSError, PermissionError):
+        return []
+    return detect_robotics_domain(text)
 
 
 def _resolve_import_to_path(
